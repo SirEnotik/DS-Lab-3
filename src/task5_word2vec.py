@@ -33,7 +33,25 @@ def train_word2vec(
         >>> 'nlp' in model.wv
         True
     """
-    pass
+    if not isinstance(sentences, list):
+        raise TypeError("Sentences must be a list of lists")
+    if len(sentences) == 0:
+        raise ValueError("Sentences cannot be empty")
+    for sentence in sentences:
+        if not isinstance(sentence, list):
+            raise TypeError("Sentences must be a list of lists")
+        if not all(isinstance(word, str) for word in sentence):
+            raise ValueError("Each sentence must contain only strings")
+    if all(len(sentence) == 0 for sentence in sentences):
+        raise ValueError("Sentences cannot contain only empty lists")
+
+    model = Word2Vec(
+        sentences=sentences,
+        vector_size=vector_size,
+        window=window,
+        min_count=min_count,
+        workers=workers
+    )
     return model
 
 
@@ -61,7 +79,12 @@ def find_similar_words(model: Word2Vec, word: str, topn: int = 10) -> List[Tuple
         >>> len(similar) <= 2
         True
     """
-    pass
+    if not isinstance(model, Word2Vec):
+        raise TypeError("Model must be a Word2Vec model")
+    if not isinstance(word, str):
+        raise TypeError("Word must be a string")
+    if word not in model.wv:
+        raise KeyError(f"Word '{word}' not in vocabulary")
 
     return model.wv.most_similar(word, topn=topn)
 

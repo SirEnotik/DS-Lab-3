@@ -11,6 +11,18 @@ from src.task5_word2vec import train_word2vec
 from src.task6_Ngrams import generate_ngrams, count_ngrams
 
 
+def _validate_documents(documents: List[str]) -> None:
+    """Check that documents is a list of at least 2 strings."""
+    if not isinstance(documents, list):
+        raise TypeError("Documents must be a list")
+    if len(documents) == 0:
+        raise ValueError("Documents cannot be empty")
+    if len(documents) < 2:
+        raise ValueError("At least 2 documents are required")
+    if not all(isinstance(doc, str) for doc in documents):
+        raise TypeError("All documents must be strings")
+
+
 def analyze_documents(
     documents: List[str],
     use_lemmatization: bool = True,
@@ -48,37 +60,98 @@ def analyze_documents(
         9
     """
     # Input validation
-    ...
+    _validate_documents(documents)
+
+    if vector_method not in ("bow", "tfidf"):
+        raise ValueError("vector_method must be 'bow' or 'tfidf'")
+
+    if (
+        not isinstance(ngram_range, tuple)
+        or len(ngram_range) != 2
+        or not all(isinstance(n, int) for n in ngram_range)
+        or ngram_range[0] < 1
+        or ngram_range[0] > ngram_range[1]
+    ):
+        raise ValueError(f"Invalid ngram_range: {ngram_range}")
 
     # Step 1: Preprocess documents
     preprocessed_docs = []
     all_tokens = []
     
-    ...
+    for doc in documents:
+        if not doc.strip():
+            tokens = []
+        else:
+            tokens = clean_and_tokenize(doc)
+
+        if tokens:
+            processed = stem_and_lemmatize(tokens)
+            key = "lemmatized" if use_lemmatization else "stemmed"
+            tokens = processed[key]
+
+        preprocessed_docs.append(tokens)
+        all_tokens.extend(tokens)
     
     # Calculate preprocessing statistics
-    ...
+    total_tokens = len(all_tokens)
+    unique_tokens = len(set(all_tokens))
+    avg_doc_length = float(total_tokens / len(preprocessed_docs))
     
     # Step 2: Vectorization
     # Reconstruct text from processed tokens for vectorization
-    ...
+    processed_texts = [" ".join(tokens) for tokens in preprocessed_docs]
+
+    if vector_method == "bow":
+        vectorizer = CountVectorizer(ngram_range=ngram_range)
+    else:
+        vectorizer = TfidfVectorizer(ngram_range=ngram_range)
+
+    matrix = vectorizer.fit_transform(processed_texts)
+    feature_names = vectorizer.get_feature_names_out()
+    doc_labels = [f"doc_{i}" for i in range(len(documents))]
+    feature_df = pd.DataFrame(matrix.toarray(), columns=feature_names, index=doc_labels)
     
     # Step 3: Word embeddings
     # Filter out empty documents for Word2Vec
-    ...
+    non_empty_docs = [tokens for tokens in preprocessed_docs if tokens]
+
+    if non_empty_docs:
+        word2vec_model = train_word2vec(non_empty_docs)
+        vocabulary_size = len(word2vec_model.wv.key_to_index)
+        vector_size = int(word2vec_model.wv.vector_size)
+    else:
+        word2vec_model = None
+        vocabulary_size = 0
+        vector_size = 0
     
     # Step 4: N-gram analysis
     # Combine all documents for n-gram analysis
-    ...
+    # (n-grams are built per document so they don't cross document borders)
+    all_bigrams = []
+    all_trigrams = []
+    for tokens in preprocessed_docs:
+        text = " ".join(tokens)
+        if len(tokens) >= 2:
+            all_bigrams.extend(generate_ngrams(text, 2))
+        if len(tokens) >= 3:
+            all_trigrams.extend(generate_ngrams(text, 3))
+
+    bigram_counts = count_ngrams(all_bigrams) if all_bigrams else {}
+    trigram_counts = count_ngrams(all_trigrams) if all_trigrams else {}
     
     # Sort by frequency
-    ...
+    top_bigrams = sorted(bigram_counts.items(), key=lambda x: x[1], reverse=True)[:10]
+    top_trigrams = sorted(trigram_counts.items(), key=lambda x: x[1], reverse=True)[:10]
     
     # Calculate bigram diversity
-    ...
+    if all_bigrams:
+        bigram_diversity = len(bigram_counts) / len(all_bigrams)
+    else:
+        bigram_diversity = 0.0
     
     # Step 5: Document similarity
-    ...
+    similarity = cosine_similarity(matrix)
+    similarity_df = pd.DataFrame(similarity, index=doc_labels, columns=doc_labels)
     
     # Compile results
     results = {
@@ -136,16 +209,30 @@ def find_similar_documents(
         >>> find_similar_documents(0, sim_matrix, top_n=1)
         [(1, 0.8)]
     """
-   ...
+    if not isinstance(similarity_matrix, pd.DataFrame):
+        raise TypeError("similarity_matrix must be a pandas DataFrame")
+    if not isinstance(doc_index, int) or not 0 <= doc_index < len(similarity_matrix):
+        raise ValueError(f"doc_index must be between 0 and {len(similarity_matrix) - 1}")
+    if not isinstance(top_n, int) or top_n < 1:
+        raise ValueError("top_n must be a positive integer")
+
+    # Make sure rows and columns are named like doc_0, doc_1, ...
+    labels = [f"doc_{i}" for i in range(len(similarity_matrix))]
+    similarity_matrix = pd.DataFrame(
+        similarity_matrix.values, index=labels, columns=labels
+    )
     
     # Get similarity scores for the document (excluding itself)
-    ...
+    scores = similarity_matrix.iloc[doc_index]
     
     # Remove self-similarity
-    ...
+    scores = scores.drop(labels[doc_index])
     
     # Sort by similarity score (descending)
-    ...
+    sorted_similarities = [
+        (doc_name, float(score))
+        for doc_name, score in scores.sort_values(ascending=False).items()
+    ]
     
     # Extract document indices and scores
     result = []
@@ -182,16 +269,21 @@ def get_document_keywords(
         >>> get_document_keywords(0, features, top_n=2)
         [('nlp', 0.9), ('fun', 0.5)]
     """
-    ...
+    if not isinstance(feature_matrix, pd.DataFrame):
+        raise TypeError("feature_matrix must be a pandas DataFrame")
+    if not isinstance(doc_index, int) or not 0 <= doc_index < len(feature_matrix):
+        raise ValueError(f"doc_index must be between 0 and {len(feature_matrix) - 1}")
+    if not isinstance(top_n, int) or top_n < 1:
+        raise ValueError("top_n must be a positive integer")
     
     # Get feature scores for the document
-    ...
+    doc_scores = feature_matrix.iloc[doc_index].astype(float)
     
     # Sort by score (descending) and get top N
-    ...
+    top_features = doc_scores[doc_scores > 0].sort_values(ascending=False).head(top_n)
     
     # Convert to list of tuples
-    result = [(feature, round(score, 4)) for feature, score in top_features.items()]
+    result = [(str(feature), round(float(score), 4)) for feature, score in top_features.items()]
     
     return result
 
@@ -218,10 +310,11 @@ def compare_vectorization_methods(
         >>> 'bow' in comparison and 'tfidf' in comparison
         True
     """
-    ...
+    _validate_documents(documents)
     
     # Run analysis with both methods
-    ...
+    bow_results = analyze_documents(documents, vector_method="bow")
+    tfidf_results = analyze_documents(documents, vector_method="tfidf")
     
     return {
         "bow": bow_results['vectorization']['feature_matrix'],

@@ -84,7 +84,7 @@ MLDS_Sprint12/
 
 - **pandas** ~=2.2.1 - Data manipulation and DataFrame operations
 - **scikit-learn** ~=1.4.2 - BoW and TF-IDF vectorization
-- **nltk** ~=3.8.1 - Text tokenization, stemming, and lemmatization
+- **nltk** ~=3.9.1 - Text tokenization, stemming, and lemmatization
 - **gensim** ~=4.3.3 - Word2Vec model training
 - **pytest** ~=8.3.2 - Unit testing framework
 

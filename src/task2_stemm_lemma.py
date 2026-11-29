@@ -1,6 +1,14 @@
 """Task 2: Stemming and Lemmatization."""
 from typing import Dict, List
+import nltk
 from nltk.stem import PorterStemmer, WordNetLemmatizer
+
+# WordNet data is needed for lemmatization
+for _resource in ("wordnet", "omw-1.4"):
+    try:
+        nltk.data.find(f"corpora/{_resource}")
+    except LookupError:
+        nltk.download(_resource, quiet=True)
 
 
 def stem_and_lemmatize(tokens: List[str]) -> Dict[str, List[str]]:
@@ -23,7 +31,18 @@ def stem_and_lemmatize(tokens: List[str]) -> Dict[str, List[str]]:
         {'original': ['running', 'cats'], 'stemmed': ['run', 'cat'], 
          'lemmatized': ['running', 'cat']}
     """
-    pass
+    if not isinstance(tokens, list):
+        raise TypeError("Input tokens must be a list")
+    if len(tokens) == 0:
+        raise ValueError("Input tokens cannot be empty")
+    if not all(isinstance(token, str) for token in tokens):
+        raise ValueError("All tokens must be strings")
+
+    stemmer = PorterStemmer()
+    lemmatizer = WordNetLemmatizer()
+
+    stemmed = [stemmer.stem(token) for token in tokens]
+    lemmatized = [lemmatizer.lemmatize(token) for token in tokens]
 
     return {
         "original": tokens,
